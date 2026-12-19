@@ -213,6 +213,11 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.7)}
 .input-rm input{width:100%;background:transparent;border:none;outline:none;color:var(--txt);font-size:16px;font-weight:700;padding:9px 0}
 .bar-kemajuan{background:var(--surface-3);border-radius:99px;height:6px;overflow:hidden}
 .bar-kemajuan > div{background:var(--ok);height:100%;border-radius:99px;transition:width .4s}
+.bbb-senarai{max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.bbb-baris{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--surface-2);font-size:12px;font-weight:700}
+.bbb-baris.lumpuh{opacity:.55}
+.bbb-baris input{width:18px;height:18px;accent-color:var(--accent)}
+.bbb-bulan{flex:1;font-size:13px;color:var(--txt)}
 .tgk-tajuk{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:-4px 0 6px}
 .tgk-teks{font-size:11px;font-weight:700;margin-top:2px}
 .tgk-ringkas{font-size:12px;font-weight:700;color:var(--bad);margin-bottom:10px}
@@ -3349,9 +3354,79 @@ function renderSenaraiTunggakan(el) {
           '<div class="item-sub">' + kat + '</div></div>' +
           '<span class="badge" style="background:rgba(var(--bad-rgb),.16);color:var(--bad)">' + x.t.length + ' bulan</span></div>' +
         '<div class="tgk-cip">' + x.t.map(i => '<button class="tgk-bulan" onclick="pergiBulanTunggak(' + i + ')">' + BULAN_PENDEK_TGK[i] + '</button>').join('') + '</div>' +
+        '<button class="btn btn-pri btn-blok" style="margin-top:10px;padding:10px" onclick="bukaBayarBanyakBulan(\'' + jsArg(a.no_kp) + '\')"><i class="ti ti-calendar-dollar"></i> Rekod Bayaran Tunggakan (' + x.t.length + ' bulan)</button>' +
       '</div>';
     }).join('');
 }
+// ── Rekod bayaran seorang pesilat untuk BANYAK bulan sekaligus ──
+function bukaBayarBanyakBulan(kp) {
+  kp = String(kp || '');
+  const item = dataYuranCache.find(a => String(a.no_kp) === kp);
+  if (!item || !_tgkCtx) return;
+  const ctx = _tgkCtx, tgk = tunggakanItem(item);
+  const akhir = ctx.bulanAkhir >= 0 ? ctx.bulanAkhir : 11;
+  const kpN = _kpTgk(kp), bulanPapar = String(yuranBulanPilih || '').toUpperCase();
+  const baris = BULAN_PENUH_TGK.slice(0, Math.max(akhir + 1, 12)).map((b, i) => {
+    const sudah = ctx.bayar.has(kpN + '|' + b) || (b === bulanPapar && item.sudah_bayar);
+    const kecuali = ctx.kecualiSemua.has(b) || pkyAktif(PKY, kpN, i, ctx.tahun);
+    const tunggak = tgk.indexOf(i) >= 0;
+    const lumpuh = sudah || kecuali;
+    const label = sudah ? '<span style="color:var(--ok)">✓ Dibayar</span>' : kecuali ? '<span style="color:var(--violet)">Dikecualikan</span>'
+      : tunggak ? '<span style="color:var(--bad)">Tertunggak</span>' : i > akhir ? '<span style="color:var(--muted)">Bayar awal</span>' : '<span style="color:var(--muted)">Sebelum daftar</span>';
+    return '<label class="bbb-baris' + (lumpuh ? ' lumpuh' : '') + '"><input type="checkbox" class="bbb-cek" value="' + i + '"' + (tunggak ? ' checked' : '') + (lumpuh ? ' disabled' : '') +
+      ' onchange="kiraBayarBanyakBulan()"><span class="bbb-bulan">' + b + '</span>' + label + '</label>';
+  }).join('');
+  tutupModal('modal-bbb');
+  const m = document.createElement('div');
+  m.className = 'modal-bg buka'; m.id = 'modal-bbb';
+  m.onclick = () => tutupModal('modal-bbb');
+  m.innerHTML = '<div class="modal" onclick="event.stopPropagation()">' +
+    '<div class="modal-tajuk"><span>💰 Bayaran Banyak Bulan</span><div class="modal-tutup" onclick="tutupModal(\'modal-bbb\')"><i class="ti ti-x"></i></div></div>' +
+    '<div style="font-weight:800;margin-bottom:2px">' + escapeHtml(item.nama || '') + '</div>' +
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Tahun ' + ctx.tahun + ' · tick bulan yang dibayar</div>' +
+    '<div style="display:flex;gap:6px;margin-bottom:8px"><button class="btn-kecil" onclick="pilihSemuaBBB(true)">Pilih semua</button><button class="btn-kecil" onclick="pilihSemuaBBB(false)">Kosongkan</button></div>' +
+    '<div class="bbb-senarai">' + baris + '</div>' +
+    '<div style="display:flex;gap:8px;margin:12px 0">' +
+      '<label class="input-rm" style="flex:1">RM<input type="number" inputmode="decimal" id="bbb-jumlah" value="' + yuranJumlahLalai + '" min="0" step="0.01" oninput="kiraBayarBanyakBulan()"></label>' +
+      '<select class="form-input" id="bbb-kaedah" style="flex:1"><option value="TUNAI">Tunai</option><option value="TRANSFER">Transfer</option><option value="LAIN-LAIN">Lain-lain</option></select></div>' +
+    '<div style="font-size:11px;color:var(--muted);margin:-6px 0 10px">Jumlah di atas ialah bayaran <b>sebulan</b>.</div>' +
+    '<button class="btn btn-pri btn-blok" id="bbb-simpan" onclick="simpanBayarBanyakBulan(\'' + jsArg(kp) + '\')"></button></div>';
+  document.body.appendChild(m);
+  kiraBayarBanyakBulan();
+}
+function pilihSemuaBBB(on) { document.querySelectorAll('.bbb-cek:not(:disabled)').forEach(c => c.checked = on); kiraBayarBanyakBulan(); }
+function kiraBayarBanyakBulan() {
+  const n = document.querySelectorAll('.bbb-cek:checked').length;
+  const rm = parseFloat(document.getElementById('bbb-jumlah')?.value) || 0;
+  const btn = document.getElementById('bbb-simpan');
+  if (btn) btn.innerHTML = '<i class="ti ti-check"></i> Simpan ' + n + ' bulan · RM' + (n * rm).toFixed(2);
+}
+function simpanBayarBanyakBulan(kp) {
+  const item = dataYuranCache.find(a => String(a.no_kp) === String(kp));
+  const bulanI = [...document.querySelectorAll('.bbb-cek:checked')].map(c => +c.value).sort((a, b) => a - b);
+  const rm = parseFloat(document.getElementById('bbb-jumlah')?.value) || 0;
+  const kaedah = document.getElementById('bbb-kaedah')?.value || 'TUNAI';
+  if (!item || !_tgkCtx) return;
+  if (!bulanI.length) { tunjukToast('Tick sekurang-kurangnya satu bulan', 'ralat'); return; }
+  if (!rm) { tunjukToast('Sila masukkan jumlah bayaran sebulan', 'ralat'); return; }
+  const senaraiB = bulanI.map(i => BULAN_PENDEK_TGK[i]).join(', ');
+  if (!confirm('Rekod bayaran ' + item.nama + '\n' + bulanI.length + ' bulan (' + senaraiB + ' ' + _tgkCtx.tahun + ')\nRM' + rm.toFixed(2) + ' sebulan · jumlah RM' + (rm * bulanI.length).toFixed(2) + '?')) return;
+  const kpN = _kpTgk(item.no_kp), bulanPapar = String(yuranBulanPilih || '').toUpperCase();
+  bulanI.forEach(i => {
+    const b = BULAN_PENUH_TGK[i];
+    _tgkCtx.bayar.add(kpN + '|' + b);   // terus hilang dari tunggakan
+    if (b === bulanPapar) { rekodBayaranPantas(item, rm, kaedah, b, _tgkCtx.tahun, ''); return; }
+    // bulan lain: rekod di latar guna barisan yang sama (satu permintaan setiap bulan, ikut turutan)
+    const bayangan = { no_kp: item.no_kp, nama: item.nama };
+    _yuranQueue.push({ item: bayangan, data: { tindakan: 'tambah_yuran', no_kp: item.no_kp, jenis_yuran: 'BULANAN', bulan: b, tahun: _tgkCtx.tahun,
+      jumlah: rm, kaedah_bayar: kaedah, tarikh_bayar: tarikhHariIni(), catatan: 'Bayaran tunggakan (' + bulanI.length + ' bulan)' } });
+  });
+  prosesQueueYuran();
+  tutupModal('modal-bbb');
+  renderSenaraiYuran(); kemaskiniRingkasanYuran();
+  tunjukToast('⏳ Menyimpan ' + bulanI.length + ' bulan untuk ' + String(item.nama || '').split(' ')[0] + '...');
+}
+
 function pergiBulanTunggak(i) {
   yuranBulanPilih = BULAN_PENUH_TGK[i];
   tapisBayar = 'belum';
@@ -3419,6 +3494,7 @@ function renderSenaraiYuran() {
           </div>
           <div class="inline-bayar-baris">
             <button class="btn-kecil" onclick="bukaBayarInline('${kpArg}')">Batal</button>
+            <button class="btn-kecil" onclick="bukaBayarBanyakBulan('${kpArg}')"><i class="ti ti-calendar-plus"></i> Banyak bulan</button>
             <button class="btn-kecil pri penuh" onclick="hantarBayarInline('${kpArg}')"><i class="ti ti-check"></i> Simpan</button>
           </div>
         </div>
