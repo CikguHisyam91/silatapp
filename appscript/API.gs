@@ -1172,6 +1172,8 @@ function kemaskiniAhliV2(d) {
   const row=data.findIndex((r,i)=>i>0&&samaKP(r[hdr.indexOf('NO_KP')],noKp));
   if(row===-1) throw new Error('Pesilat tidak dijumpai: '+noKp);
   const fields={'NAMA_PENUH':d.nama_penuh,'JANTINA':d.jantina,'KATEGORI':d.kategori,'BENGKUNG_SEMASA':d.bengkung_semasa,'ALAMAT':d.alamat,'NAMA_WARIS':d.nama_waris,'NO_TEL_WARIS':d.no_tel_waris,'CATATAN':d.catatan,'STATUS':d.status};
+  // [BAIKI] Sheet lama: pengesahan lajur STATUS hanya benarkan AKTIF/BERHENTI — buang sekatan pada sel itu sebelum tulis
+  if(d.status!==undefined&&d.status!==null){const iS=hdr.indexOf('STATUS');if(iS!==-1){try{const c=sheet.getRange(row+1,iS+1),v=c.getDataValidation();if(v&&!v.getAllowInvalid())c.clearDataValidations();}catch(e){}}}
   Object.entries(fields).forEach(function([col,val]){if(val===undefined||val===null)return;const cIdx=hdr.indexOf(col);if(cIdx!==-1)sheet.getRange(row+1,cIdx+1).setValue(val);});
   invalidateCache('ahli'); // [BAIKI]
   return{ok:true,mesej:'Maklumat dikemaskini',no_kp:noKp};

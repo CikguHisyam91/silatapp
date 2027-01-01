@@ -148,7 +148,7 @@ function buatSheet_Ahli(ss) {
   // Bengkung
   buatValidasi(sheet, BARIS_DATA, 11, MAX_BARIS, SENARAI_BENGKUNG);
   // Status
-  buatValidasi(sheet, BARIS_DATA, 13, MAX_BARIS, ['AKTIF','BERHENTI']);
+  buatValidasi(sheet, BARIS_DATA, 13, MAX_BARIS, ['AKTIF','TIDAK AKTIF','DIGANTUNG','DIBATALKAN','BERHENTI']);
 
   sheet.getRange('A1').setNote(
     'Format ID: SGM-001, SGM-002, ...\n' +
@@ -647,4 +647,25 @@ function baikiRujukanBerat() {
   if (!adaBebasPT) { sh.appendRow(['PRA TUNAS (5-6 TAHUN)', 'BEBAS', 24, 999]); ubah++; }
   try { CacheService.getScriptCache().remove('rujukan'); } catch (e) {}
   SpreadsheetApp.getUi().alert('✅ Jadual RUJUKAN dibaiki (' + ubah + ' perubahan).');
+}
+
+
+// ============================================================
+//  BAIKI PILIHAN STATUS AHLI (jalankan SEKALI)
+//  Sheet lama hanya membenarkan AKTIF / BERHENTI dalam lajur STATUS,
+//  jadi aplikasi gagal menukar status kepada TIDAK AKTIF / DIGANTUNG /
+//  DIBATALKAN. Fungsi ini menggantikan senarai pilihan itu. Data tidak diubah.
+// ============================================================
+function baikiPilihanStatus() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('AHLI');
+  if (!sh) throw new Error('Sheet AHLI tidak dijumpai');
+  const hdr = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim().toUpperCase());
+  const lajur = hdr.indexOf('STATUS') + 1;
+  if (!lajur) throw new Error('Lajur STATUS tidak dijumpai dalam sheet AHLI');
+  const rule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(['AKTIF', 'TIDAK AKTIF', 'DIGANTUNG', 'DIBATALKAN', 'BERHENTI'], true)
+    .setAllowInvalid(true)
+    .build();
+  sh.getRange(2, lajur, Math.max(sh.getMaxRows() - 1, 1), 1).setDataValidation(rule);
+  SpreadsheetApp.getUi().alert('✅ Pilihan STATUS dibaiki. Sekarang aplikasi boleh tukar status kepada TIDAK AKTIF, DIGANTUNG atau DIBATALKAN.');
 }

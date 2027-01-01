@@ -2746,7 +2746,8 @@ async function tetapStatusAhli(noKp, status) {
     tunjukToast('✅ Status ditukar kepada ' + status);
   } catch (e) {
     btns.forEach(b => b.disabled = false);
-    tunjukToast('Gagal tukar status: ' + e.message, 'ralat');
+    const sekat = /validation|pengesahan data|data validation/i.test(e.message);
+    tunjukToast(sekat ? 'Gagal: lajur STATUS dalam Google Sheet hanya benarkan AKTIF/BERHENTI. Jalankan baikiPilihanStatus() dalam Setup.gs.' : 'Gagal tukar status: ' + e.message, 'ralat');
   }
 }
 
