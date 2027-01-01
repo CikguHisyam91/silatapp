@@ -218,6 +218,22 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.7)}
 .bbb-baris.lumpuh{opacity:.55}
 .bbb-baris input{width:18px;height:18px;accent-color:var(--accent)}
 .bbb-bulan{flex:1;font-size:13px;color:var(--txt)}
+.stat-kad.boleh-klik{cursor:pointer}
+.pc-jumlah{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.pc-jumlah div{background:var(--surface-2);border-radius:12px;padding:10px 6px;text-align:center}
+.pc-jumlah b{display:block;font-size:22px;font-weight:800}
+.pc-jumlah span{font-size:11px;color:var(--muted)}
+.pc-baris{background:var(--surface-2);border-radius:14px;padding:12px;margin-bottom:10px}
+.pc-kepala{display:flex;align-items:center;gap:10px}
+.pc-ikon{font-size:24px}
+.pc-label{font-weight:800;font-size:14px}
+.pc-had{font-size:11px;color:var(--muted)}
+.pc-nombor{font-size:24px;font-weight:800;color:var(--accent);text-align:right;line-height:1}
+.pc-nombor small{display:block;font-size:10px;color:var(--muted);font-weight:600}
+.pc-bar{display:flex;height:8px;border-radius:6px;overflow:hidden;background:var(--surface-3);margin:10px 0 8px}
+.pc-jantina{display:flex;gap:14px;font-size:12px;color:var(--muted)}
+.pc-jantina b{color:var(--txt)}
+.pc-nota{font-size:11px;color:var(--muted);margin-top:6px}
 .tgk-tajuk{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:-4px 0 6px}
 .tgk-teks{font-size:11px;font-weight:700;margin-top:2px}
 .tgk-ringkas{font-size:12px;font-weight:700;color:var(--bad);margin-bottom:10px}
@@ -1519,6 +1535,59 @@ function navigasi(halaman, simpanLepas = false) {
 }
 
 function kembali() { undurPage(); }
+
+// ── Pecahan ahli aktif ikut peringkat umur & jantina (dashboard) ──
+const PERINGKAT_UMUR = [
+  { kunci: 'PRA', label: 'Prasekolah', had: '6 tahun ke bawah', ikon: '🧒', min: 0, max: 6 },
+  { kunci: 'REN', label: 'Sekolah Rendah', had: '7 – 12 tahun', ikon: '🎒', min: 7, max: 12 },
+  { kunci: 'REM', label: 'Remaja', had: '13 – 17 tahun', ikon: '🧑', min: 13, max: 17 },
+  { kunci: 'DEW', label: 'Dewasa', had: '18 tahun ke atas', ikon: '🧔', min: 18, max: 999 }
+];
+function _jantinaAhli(a) {
+  const j = String(a.jantina || a.JANTINA || '').toUpperCase();
+  if (j.indexOf('PEREMPUAN') >= 0 || j === 'P') return 'P';
+  if (j.indexOf('LELAKI') >= 0 || j === 'L') return 'L';
+  let kp = String(a.no_kp || a.NO_KP || '').replace(/\D/g, ''); if (kp.length === 11) kp = '0' + kp;
+  return kp.length === 12 ? (Number(kp.slice(-1)) % 2 ? 'L' : 'P') : '?';
+}
+function kiraPecahanAhli(senarai) {
+  const hasil = PERINGKAT_UMUR.map(p => Object.assign({ L: 0, P: 0, '?': 0, jumlah: 0 }, p));
+  const tiada = { L: 0, P: 0, '?': 0, jumlah: 0 };
+  (senarai || []).forEach(a => {
+    let kp = String(a.no_kp || a.NO_KP || '').trim(); if (kp.length === 11) kp = '0' + kp;
+    const u = kiraUsiaKompetisi(a.tarikh_lahir || a.TARIKH_LAHIR || '', kp);
+    const j = _jantinaAhli(a);
+    const g = u == null ? tiada : hasil.find(p => u >= p.min && u <= p.max) || tiada;
+    g[j]++; g.jumlah++;
+  });
+  return { hasil, tiada, jumlah: (senarai || []).length };
+}
+async function bukaPecahanAhli() {
+  tutupModal('modal-pecahan');
+  const m = document.createElement('div');
+  m.className = 'modal-bg buka'; m.id = 'modal-pecahan';
+  m.onclick = () => tutupModal('modal-pecahan');
+  m.innerHTML = '<div class="modal" onclick="event.stopPropagation()"><div class="modal-tajuk"><span>👥 Pecahan Ahli Aktif</span><div class="modal-tutup" onclick="tutupModal(\'modal-pecahan\')"><i class="ti ti-x"></i></div></div><div id="pecahan-isi"><div class="muat"><i class="ti ti-loader-2"></i><span>Memuatkan...</span></div></div></div>';
+  document.body.appendChild(m);
+  try {
+    if (!dataAhliCache) dataAhliCache = await apiC('senarai_ahli', { status: 'AKTIF' }, 300);
+    const r = kiraPecahanAhli(dataAhliCache);
+    const el = document.getElementById('pecahan-isi'); if (!el) return;
+    const pct = n => r.jumlah ? Math.round(n / r.jumlah * 100) : 0;
+    const L = r.hasil.reduce((s, g) => s + g.L, r.tiada.L), P = r.hasil.reduce((s, g) => s + g.P, r.tiada.P);
+    el.innerHTML =
+      '<div class="pc-jumlah"><div><b>' + r.jumlah + '</b><span>Jumlah</span></div><div><b style="color:var(--biru,#4FC3F7)">' + L + '</b><span>👦 Lelaki</span></div><div><b style="color:#F48FB1">' + P + '</b><span>👧 Perempuan</span></div></div>' +
+      r.hasil.map(g => '<div class="pc-baris">' +
+        '<div class="pc-kepala"><span class="pc-ikon">' + g.ikon + '</span><div style="flex:1"><div class="pc-label">' + g.label + '</div><div class="pc-had">' + g.had + '</div></div>' +
+        '<div class="pc-nombor">' + g.jumlah + '<small>' + pct(g.jumlah) + '%</small></div></div>' +
+        '<div class="pc-bar"><i style="width:' + (g.jumlah ? g.L / g.jumlah * 100 : 0) + '%;background:var(--biru,#4FC3F7)"></i><i style="width:' + (g.jumlah ? g.P / g.jumlah * 100 : 0) + '%;background:#F48FB1"></i></div>' +
+        '<div class="pc-jantina"><span>👦 Lelaki <b>' + g.L + '</b></span><span>👧 Perempuan <b>' + g.P + '</b></span>' + (g['?'] ? '<span>❔ ' + g['?'] + '</span>' : '') + '</div></div>').join('') +
+      (r.tiada.jumlah ? '<div class="pc-nota">⚠️ ' + r.tiada.jumlah + ' ahli tiada tarikh lahir / No. KP yang sah — tidak dikira dalam mana-mana peringkat.</div>' : '') +
+      '<div class="pc-nota">Umur dikira ikut tahun semasa tolak tahun lahir.</div>';
+  } catch (e) {
+    const el = document.getElementById('pecahan-isi'); if (el) el.innerHTML = '<div class="kosong"><p>Gagal memuatkan: ' + escapeHtml(e.message) + '</p></div>';
+  }
+}
 
 function muatSemula() {
   dataAhliCache = null;
@@ -6599,7 +6668,7 @@ async function loadDashboardStats() {
     el.innerHTML = `
       <div style="font-size:13px;color:var(--muted);margin:2px 2px 12px">${hariIni}</div>
       <div class="kad-row">
-        <div class="stat-kad g"><div class="stat-num">${d.jumlah_ahli_aktif??'—'}</div><div class="stat-lbl">Ahli aktif</div></div>
+        <div class="stat-kad g boleh-klik" onclick="bukaPecahanAhli()" title="Lihat pecahan ahli"><div class="stat-num">${d.jumlah_ahli_aktif??'—'}</div><div class="stat-lbl">Ahli aktif <i class="ti ti-chevron-right" style="font-size:12px"></i></div></div>
         <div class="stat-kad b"><div class="stat-num">${d.hadir_hari_ini??'—'}</div><div class="stat-lbl">Hadir hari ini</div></div>
         <div class="stat-kad y"><div class="stat-num">RM${(parseFloat(d.kutipan_bulan_ini)||0).toFixed(0)}</div><div class="stat-lbl">Kutipan ${String(d.bulan_yuran||'').toLowerCase()}</div></div>
         <div class="stat-kad r"><div class="stat-num">${d.belum_bayar??'—'}</div><div class="stat-lbl">Belum bayar</div></div>
